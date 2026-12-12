@@ -6,6 +6,7 @@ import { start, drive } from './drive.js'
 import { height } from './world.js'
 import { createRain } from './rain.js'
 import { lighting } from './lighting.js'
+import { createEngineSound } from './sound.js'
 
 const $ = id => document.getElementById(id)
 const mobile = matchMedia('(pointer:coarse)').matches
@@ -43,7 +44,7 @@ const ambient = new T.HemisphereLight(0xfffaff,0x9987a3,1.45)
 scene.add(sky,auto.group,sun,sun.target,ambient)
 const lamps = [-1,1].map(side=>{
   const lamp = new T.SpotLight(0xffedc4,0,24,.46,.74,1.7)
-  lamp.position.set(side*.71,.72,-1.89)
+  lamp.position.set(side*.56,.678,-2.06)
   lamp.target.position.set(side*1.35,-.4,-10)
   auto.group.add(lamp,lamp.target)
   return lamp
@@ -55,7 +56,7 @@ const render = lighting(renderer,scene,camera,weather,sky,auto,sun,mobile)
 const car = start()
 const keys = new Set()
 const dialog = document.querySelector('dialog')
-let sound, engine, wind, shower
+let sound, engine, wind, windGain, shower
 function toggleRain() {
   $('rain').ariaPressed = String($('rain').ariaPressed!=='true')
 }
@@ -63,20 +64,17 @@ $('rain').onclick = toggleRain
 function toggleSound() {
   if (!sound) {
     sound = new AudioContext()
-    const gain = sound.createGain()
-    gain.gain.value = .045
-    engine = sound.createOscillator()
-    engine.type = 'triangle'
-    engine.connect(gain).connect(sound.destination)
-    engine.start()
     const buffer = sound.createBuffer(1,sound.sampleRate*4,sound.sampleRate)
     const channel = buffer.getChannelData(0)
     for (let i=0;i<channel.length;i++) channel[i] = Math.random()*2-1
+    engine = createEngineSound(sound, buffer, sound.destination)
     const noise = sound.createBufferSource()
     noise.buffer = buffer
     noise.loop = true
     wind = sound.createBiquadFilter()
-    noise.connect(wind).connect(sound.destination)
+    windGain = sound.createGain()
+    windGain.gain.value = .005
+    noise.connect(wind).connect(windGain).connect(sound.destination)
     shower = sound.createGain()
     shower.gain.value = 0
     const hiss = sound.createBiquadFilter()
@@ -208,8 +206,9 @@ function frame(now) {
   const {speed} = car
   if (sound) {
     shower.gain.setTargetAtTime(rain*.085,sound.currentTime,.08)
-    engine.frequency.setTargetAtTime(38+Math.abs(speed)*3,sound.currentTime,.12)
+    engine.update(speed,car.acceleration,dt)
     wind.frequency.setTargetAtTime(200+Math.abs(speed)*23+45*Math.sin(elapsed),sound.currentTime,.12)
+    windGain.gain.setTargetAtTime(.005+.04*Math.min(1,Math.abs(speed)/30),sound.currentTime,.12)
   }
   $('speed').textContent = Math.round(Math.abs(speed)*3.6)
   $('distance').textContent = (car.distance/1000).toFixed(2)+' km'
