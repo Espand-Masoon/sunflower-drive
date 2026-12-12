@@ -1,8 +1,8 @@
 import * as T from 'three'
 import { height } from './world.js'
 
-export function createRain(scene, weather) {
-  const drops = 15600, spray = 480
+export function createRain(scene, weather, mobile) {
+  const drops = mobile ? 5200 : 15600, spray = mobile ? 160 : 480
   const geometry = new T.InstancedBufferGeometry()
   geometry.setIndex([0,1,2,0,2,3])
   geometry.setAttribute('position',new T.Float32BufferAttribute([

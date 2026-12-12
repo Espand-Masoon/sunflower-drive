@@ -8,6 +8,7 @@ import { createRain } from './rain.js'
 import { lighting } from './lighting.js'
 
 const $ = id => document.getElementById(id)
+const mobile = matchMedia('(pointer:coarse)').matches
 const renderer = new T.WebGLRenderer({canvas:document.querySelector('canvas')})
 renderer.shadowMap.enabled = true
 renderer.shadowMap.type = T.PCFShadowMap
@@ -18,7 +19,8 @@ function resize() {
   camera.aspect = innerWidth/innerHeight
   camera.fov = camera.aspect < 1 ? 66 : 55
   camera.updateProjectionMatrix()
-  renderer.setPixelRatio(Math.min(1.5,devicePixelRatio,Math.sqrt(3000000/(innerWidth*innerHeight))))
+  const budget = mobile ? 480000 : 3000000
+  renderer.setPixelRatio(Math.min(mobile ? 1.15 : 1.5,devicePixelRatio,Math.sqrt(budget/(innerWidth*innerHeight))))
   renderer.setSize(innerWidth,innerHeight,false)
 }
 resize()
@@ -31,7 +33,7 @@ const sky = createSky(weather)
 const auto = createCar(weather)
 const sun = new T.DirectionalLight(0xffe4ae,3.05)
 sun.castShadow = true
-sun.shadow.mapSize.set(2048,2048)
+sun.shadow.mapSize.setScalar(mobile ? 768 : 2048)
 Object.assign(sun.shadow.camera,{left:-22,right:22,top:22,bottom:-22,near:1,far:100})
 sun.shadow.camera.updateProjectionMatrix()
 sun.shadow.normalBias = .025
@@ -46,9 +48,9 @@ const lamps = [-1,1].map(side=>{
   auto.group.add(lamp,lamp.target)
   return lamp
 })
-const landscape = farm(scene,renderer,weather)
-const precipitation = createRain(scene,weather)
-const render = lighting(renderer,scene,camera,weather,sky,auto,sun)
+const landscape = farm(scene,renderer,weather,mobile)
+const precipitation = createRain(scene,weather,mobile)
+const render = lighting(renderer,scene,camera,weather,sky,auto,sun,mobile)
 
 const car = start()
 const keys = new Set()
@@ -194,7 +196,7 @@ function frame(now) {
   weather.time.value=elapsed
   const rain = weather.rain.value = T.MathUtils.clamp(weather.rain.value+dt*($('rain').ariaPressed==='true' ? .85 : -.85),0,1)
   scene.fog.color.setHex(0x729fc2).lerp(stormFog,rain)
-  scene.fog.density=.013+.001*rain
+  scene.fog.density=(mobile ? .018 : .013)+.001*rain
   ambient.color.setHex(0x94baff).lerp(stormSky,rain)
   ambient.groundColor.setHex(0x66649d).lerp(stormGround,rain)
   sun.intensity=2.15+.55*rain

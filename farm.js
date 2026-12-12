@@ -154,7 +154,7 @@ function foliage(map, uniforms, mode) {
       #include <opaque_fragment>
     `)
     shader.vertexShader = `
-      uniform float seconds, contact;
+      uniform float seconds, contact, detailRadius;
       uniform float capture;
       uniform float rain;
       uniform vec4 car;
@@ -169,7 +169,7 @@ function foliage(map, uniforms, mode) {
       vec2 p = instanceMatrix[3].xz;
       vec2 delta = p-car.xy;
       float r = length(delta);
-      float cutoff = 14. + 2. * sin(p.x*21.+p.y*7.);
+      float cutoff = detailRadius + 2. * sin(p.x*21.+p.y*7.);
       float yaw = atan(instanceMatrix[2].x,instanceMatrix[2].z);
       mat2 inverseYaw = mat2(cos(yaw),sin(yaw),-sin(yaw),cos(yaw));
       #ifdef BLOOM
@@ -303,9 +303,12 @@ function scenery(x,s,kind,group,material,random) {
   if (parts.length) collect()
 }
 
-export function farm(scene,renderer,weather) {
+export function farm(scene,renderer,weather,mobile) {
+  const radius = mobile ? 3 : 4
+  const detailRadius = mobile ? 7 : 14
   const car = new T.Vector4(), boom = new T.Vector2()
   const uniforms = {seconds:weather.time,car:{value:car},boom:{value:boom},rain:weather.rain,capture:weather.capture,contact:weather.contact}
+  uniforms.detailRadius = {value:detailRadius}
   const road = groundMaterial(car,weather)
   const structures = new T.MeshLambertMaterial({vertexColors:true})
   structures.onBeforeCompile = shader => {
@@ -336,7 +339,8 @@ export function farm(scene,renderer,weather) {
     alphaTest:.32,side:T.DoubleSide})
   const flower = foliage(null,uniforms,'BLOOM')
   const near = new T.InstancedMesh(flowerGeometry(),flower.material,2100)
-  near.castShadow = near.receiveShadow = true
+  near.castShadow = !mobile
+  near.receiveShadow = true
   near.customDepthMaterial = flower.depth
   near.frustumCulled = false
   const far = foliage(flowerViews(renderer,near.geometry),uniforms,'DISTANT')
@@ -429,7 +433,7 @@ export function farm(scene,renderer,weather) {
       gridX=cx
       gridS=cs
       pending.length=0
-      for(let i=cx-4;i<=cx+4;i++) for(let j=cs-4;j<=cs+4;j++) {
+      for(let i=cx-radius;i<=cx+radius;i++) for(let j=cs-radius;j<=cs+radius;j++) {
         if(tiles.has(i+','+j)) continue
         if(Math.max(Math.abs(cx-i),Math.abs(cs-j))<=2) tile(i,j)
         else pending.push([i,j])
@@ -446,7 +450,7 @@ export function farm(scene,renderer,weather) {
     for (const [key,{i,j,group,blocks,blooms,rotor}] of tiles) {
       if(rotor) rotor.rotation.z=.56-t*.43
       if(!refresh) continue
-      if(Math.abs(cx-i)>4 || Math.abs(cs-j)>4) {
+      if(Math.abs(cx-i)>radius || Math.abs(cs-j)>radius) {
         scene.remove(group)
         for(const m of group.children) {
           if(m.isInstancedMesh) m.dispose()
@@ -458,7 +462,7 @@ export function farm(scene,renderer,weather) {
       if(Math.abs(i*size-x)>34 || Math.abs(j*size-s)>34) continue
       obstacles.push(...blocks)
       for(const plant of blooms) {
-        if((plant.x-x)**2+(plant.s-s)**2>18**2) continue
+        if((plant.x-x)**2+(plant.s-s)**2>(detailRadius+4)**2) continue
         dummy.position.set(plant.x,plant.y,-plant.s)
         dummy.rotation.set(0,plant.yaw,0)
         dummy.scale.setScalar(plant.scale)

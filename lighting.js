@@ -74,19 +74,20 @@ const finishShader = `
     #include <colorspace_fragment>
   }`
 
-export function lighting(renderer,scene,camera,weather,sky,auto,sun) {
+export function lighting(renderer,scene,camera,weather,sky,auto,sun,mobile) {
   const hdr = renderer.extensions.has('EXT_color_buffer_float') || renderer.extensions.has('EXT_color_buffer_half_float')
   const high = {type:hdr ? T.HalfFloatType : T.UnsignedByteType}
-  const frame = new T.WebGLRenderTarget(1,1,{...high,samples:matchMedia('(pointer:coarse)').matches ? 0 : 4,depthTexture:new T.DepthTexture(1,1)})
+  const frame = new T.WebGLRenderTarget(1,1,{...high,samples:4,depthTexture:new T.DepthTexture(1,1)})
   const glow = new T.WebGLRenderTarget(1,1,{...high,depthBuffer:false})
   const mirror = new T.WebGLRenderTarget(1,1,high)
-  const probe = new T.CubeCamera(.2,500,new T.WebGLCubeRenderTarget(128,{
+  const probe = new T.CubeCamera(.2,500,new T.WebGLCubeRenderTarget(mobile ? 64 : 128,{
     ...high,generateMipmaps:true,minFilter:T.LinearMipmapLinearFilter
   }))
   const reflected = new T.PerspectiveCamera(), ground = new T.Vector3()
   // Layer 1 excludes ground and precipitation. Layer 2 also excludes the car.
   reflected.layers.set(1)
-  probe.layers.set(2)
+  // On phones, capture only the painted sky instead of six views of the farm.
+  probe.layers.set(mobile ? 3 : 2)
   auto.group.traverse(o=>o.layers.enable(1))
   sky.layers.enableAll()
   scene.traverse(o=>{ if(o.isLight) o.layers.enableAll() })
@@ -110,7 +111,8 @@ export function lighting(renderer,scene,camera,weather,sky,auto,sun) {
     renderer.getDrawingBufferSize(size)
     frame.setSize(size.x,size.y)
     glow.setSize(Math.ceil(size.x/4),Math.ceil(size.y/4))
-    mirror.setSize(Math.ceil(size.x*.5),Math.ceil(size.y*.5))
+    const scale = mobile ? .25 : .5
+    mirror.setSize(Math.ceil(size.x*scale),Math.ceil(size.y*scale))
     uniforms.pixel.value.set(1/size.x,1/size.y)
     const lightUV = uniforms.lightUV.value
     camera.updateMatrixWorld()
@@ -121,7 +123,7 @@ export function lighting(renderer,scene,camera,weather,sky,auto,sun) {
     lightUV.z = visible
     weather.capture.value = 1
     if(weather.time.value>=nextProbe) {
-      nextProbe = weather.time.value+.24
+      nextProbe = weather.time.value+(mobile ? 1 : .24)
       probe.position.copy(origin).y += 1.4
       probe.update(renderer,scene)
     }
@@ -144,8 +146,9 @@ export function lighting(renderer,scene,camera,weather,sky,auto,sun) {
     }
     weather.capture.value = 0
     renderer.shadowMap.needsUpdate = true
-    renderer.setRenderTarget(frame)
+    renderer.setRenderTarget(mobile ? null : frame)
     renderer.render(scene,camera)
+    if (mobile) return
     renderer.setRenderTarget(glow)
     scatter.render(renderer)
     renderer.setRenderTarget(null)

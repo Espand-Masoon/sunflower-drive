@@ -5,6 +5,18 @@ import { start } from './drive.js'
 import { height } from './world.js'
 import { createRain } from './rain.js'
 
+test('mobile rain uses fewer particles and stops wheel spray in flight', () => {
+  const scene = new Scene(), camera = new PerspectiveCamera()
+  const weather = {rain:{value:1},time:{value:0}}
+  createRain(scene,weather)
+  const update = createRain(scene,weather,true)
+  const [desktop,mobile] = scene.children
+  assert.ok(mobile.geometry.instanceCount < desktop.geometry.instanceCount/2)
+  update(camera,{...start(),speed:22,altitude:21})
+  assert.equal(mobile.material.uniforms.speed.value,0)
+  assert.equal(mobile.visible,true)
+})
+
 test('rain tracks terrain after travelling, hides in clear weather and moves spray when reversing', () => {
   const scene = new Scene(), camera = new PerspectiveCamera()
   const car = start(), weather = {rain:{value:1},time:{value:0}}
