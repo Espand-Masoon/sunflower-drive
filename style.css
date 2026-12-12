@@ -61,12 +61,14 @@ footer { bottom: max(4vh,env(safe-area-inset-bottom)); justify-content: space-be
 #keys { position: absolute; left: 50%; transform: translateX(-50%); display: flex; align-items: center; gap: 8px; font-size: 14px }
 kbd { font: inherit; margin-left: 12px; width: 28px; line-height: 28px; border: 1px solid #fffa; border-radius: 7px; background: #34291552; text-align:center }
 kbd+kbd { margin-left: -4px }
+#fly { margin-left: auto; padding: 0 18px }
+#fly::before { content: 'F'; font-size: 13px; border: 1px solid; border-radius: 5px; padding: 1px 5px }
 #cruise { padding: 0 19px }
 #touch { display: none }
 dialog { background: #16344de6; backdrop-filter: blur(14px); color: inherit; border: 1px solid #fff5; border-radius: 22px; text-align: center; padding: 32px 46px }
 dialog::backdrop { background: #08163760 }
 dialog button { width: 100%; margin-top: 12px }
-@media (pointer:coarse), (max-width:820px) {
+@media (pointer:coarse), (max-width:940px) {
   #keys { display: none }
   footer { bottom: 106px }
   #touch { display: flex; bottom: max(20px,env(safe-area-inset-bottom)) }
@@ -76,6 +78,13 @@ dialog button { width: 100%; margin-top: 12px }
   #distance { margin-left: 4px; padding-left: 8px }
   header { gap: 6px }
   #cruise { padding: 0 12px }
+  #fly::before { display: none }
+}
+@media (max-width:440px) {
+  footer { gap: 6px }
+  #distance { display: block; margin: 0; padding: 0; border: 0; font-size: 12px }
+  #fly, #cruise { padding: 0 12px }
+  #cruise svg { display: none }
 }
 @media (max-height:520px) {
   footer { bottom: 12px }

@@ -24,7 +24,7 @@ function resize() {
 resize()
 addEventListener('resize',resize)
 const weather = {
-  rain:{value:1}, time:{value:0}, env:{value:null}, capture:{value:0},
+  rain:{value:0}, time:{value:0}, env:{value:null}, capture:{value:0}, contact:{value:1},
   reflection:{value:null}, mirrorVP:{value:new T.Matrix4()}, brakeLight:{value:1}
 }
 const sky = createSky(weather)
@@ -100,6 +100,10 @@ function cruise() {
   car.cruise = !car.cruise
 }
 $('cruise').onclick = cruise
+function toggleFlight() {
+  car.flying = !car.flying
+}
+$('fly').onclick = toggleFlight
 $('pause').onclick = $('resume').onclick = pause
 $('restart').onclick = () => {
   Object.assign(car,start())
@@ -116,6 +120,7 @@ addEventListener('keydown', e => {
     pause()
   } else if (!dialog.open) {
     if (e.code === 'KeyC') cruise()
+    if (e.code === 'KeyF') toggleFlight()
     if (e.code === 'KeyM') toggleSound()
     if (e.code === 'KeyR') toggleRain()
     keys.add(e.code)
@@ -124,7 +129,7 @@ addEventListener('keydown', e => {
 addEventListener('keyup', e => keys.delete(e.code))
 addEventListener('blur', () => {
   keys.clear()
-  if (!dialog.open && (car.speed || car.cruise)) pause()
+  if (!dialog.open && (car.speed || car.cruise || car.altitude)) pause()
 })
 for (const button of document.querySelectorAll('[data-key]')) {
   button.onpointerdown = e => {
@@ -136,26 +141,35 @@ for (const button of document.querySelectorAll('[data-key]')) {
 }
 
 let last = performance.now(), elapsed = 0
-let yaw = 0, slope = 0, roll = 0, lift = 0
+let yaw = 0, slope = 0, roll = 0, lift = 0, flightGround = 0
 function follow(dt) {
   const {x,s,angle} = car
   const sin = Math.sin(angle), cos = Math.cos(angle)
-  const y = height(x,s)
+  const air = T.MathUtils.smoothstep(car.altitude,0,12)
+  const ground = height(x,s)
+  // Follow rolling hills without carrying each bump into the air.
+  flightGround = air ? T.MathUtils.damp(flightGround,ground,3,dt) : ground
+  const y = ground + car.altitude + air*T.MathUtils.clamp(flightGround-ground,-1,1)
+  weather.contact.value = 1-T.MathUtils.smoothstep(car.altitude,0,2)
   const grade = (height(x+sin,s+cos)-height(x-sin,s-cos))*.5
   const bank = (height(x+cos,s-sin)-height(x-cos,s+sin))*.5
-  slope = T.MathUtils.damp(slope,grade,26,dt)
-  roll = T.MathUtils.damp(roll,bank,26,dt)
+  const pitch = car.flying ? .21*(1-car.altitude/21) : -.14*air
+  slope = T.MathUtils.damp(slope,grade*weather.contact.value+pitch,12,dt)
+  roll = T.MathUtils.damp(roll,bank*(1-air)-air*car.yaw*.45,12,dt)
   auto.group.position.set(x,y,-s)
   auto.group.rotation.set(Math.atan(slope),-angle,Math.atan(roll),'YXZ')
   auto.update(dt,car)
-  yaw = T.MathUtils.damp(yaw,angle,7,dt)
+  // Follow the direction of travel so the tail swinging out stays visible.
+  const slip = Math.atan2(car.side,Math.max(10,car.speed))
+  yaw = T.MathUtils.damp(yaw,angle+slip,7,dt)
   landscape.update(x,s,angle,yaw,elapsed)
 
   const dx = Math.sin(yaw), ds = Math.cos(yaw)
-  const back = camera.aspect<1 ? 8.5 : 7.3
+  const back = (camera.aspect<1 ? 8.5 : 7.3)+air*2
   // Swing up when a building or a cypress comes between the car and camera.
   let blocked = 0
   for (const box of landscape.obstacles) {
+    if (car.altitude>box.h) continue
     for(let i=1;i<=back+1;i+=.5) {
       const gap = Math.max(Math.abs(x-dx*i-box.x)-box.w/2,Math.abs(s-ds*i-box.s)-box.d/2)
       blocked = Math.max(blocked,1-T.MathUtils.smoothstep(gap,.35,2.4))
@@ -163,8 +177,8 @@ function follow(dt) {
   }
   lift = T.MathUtils.damp(lift,blocked,blocked>lift ? 18 : 4,dt)
   const range = back*(1-.89*lift)
-  const rise = 2.48 + car.grass*.8 + lift*5.2
-  const climb = .4*(height(x+dx*4,s+ds*4)-height(x-dx*4,s-ds*4))/8
+  const rise = 2.48 + car.grass*.8 + lift*5.2 + air*1.95
+  const climb = (1-air)*.4*(height(x+dx*4,s+ds*4)-height(x-dx*4,s-ds*4))/8
   camera.position.set(x-dx*range,y+rise-climb*range,-s+ds*range)
   camera.rotation.set(-Math.atan2(rise-climb*range-.85,range)+.115*(1-lift),-yaw,0,'YXZ')
   sky.position.copy(camera.position)
@@ -179,11 +193,11 @@ function frame(now) {
   elapsed += dt
   weather.time.value=elapsed
   const rain = weather.rain.value = T.MathUtils.clamp(weather.rain.value+dt*($('rain').ariaPressed==='true' ? .85 : -.85),0,1)
-  scene.fog.color.setHex(0xffe6bc).lerp(stormFog,rain)
+  scene.fog.color.setHex(0x729fc2).lerp(stormFog,rain)
   scene.fog.density=.013+.001*rain
-  ambient.color.setHex(0xfffaff).lerp(stormSky,rain)
-  ambient.groundColor.setHex(0x9987a3).lerp(stormGround,rain)
-  sun.intensity=3.05-.35*rain
+  ambient.color.setHex(0x94baff).lerp(stormSky,rain)
+  ambient.groundColor.setHex(0x66649d).lerp(stormGround,rain)
+  sun.intensity=2.15+.55*rain
   for(const lamp of lamps) lamp.intensity = 62*rain
   drive(car,dt,held('KeyW','ArrowUp'),held('KeyS','ArrowDown'),held('KeyD','ArrowRight')-held('KeyA','ArrowLeft'),landscape.obstacles)
   follow(dt)
@@ -198,6 +212,10 @@ function frame(now) {
   $('speed').textContent = Math.round(Math.abs(speed)*3.6)
   $('distance').textContent = (car.distance/1000).toFixed(2)+' km'
   $('cruise').ariaPressed = String(car.cruise)
+  if ($('fly').ariaPressed !== String(car.flying)) {
+    $('fly').ariaPressed = String(car.flying)
+    $('fly').textContent = car.flying ? 'Land' : 'Fly'
+  }
   render()
 }
 const stormFog = new T.Color(0x81949e), stormSky = new T.Color(0xb4cdee), stormGround = new T.Color(0x695851)

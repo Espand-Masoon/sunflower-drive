@@ -31,7 +31,7 @@ function groundMaterial(car,weather) {
       uniform vec4 car;
       uniform mat4 mirrorVP;
       uniform sampler2D reflection;
-      uniform float time, rain, brakeLight;
+      uniform float time, rain, brakeLight, contact;
       float hashCell(vec2 p) {
         vec3 h = fract(p.xyx*vec3(.1031,.103,.0973));
         h += dot(h,h.yzx+33.33);
@@ -89,11 +89,11 @@ function groundMaterial(car,weather) {
           outgoingLight = mix(outgoingLight,min(reflected,vec3(4.)),strength);
           float rear = abs(abs(p.x+wave.x*5.)-.72);
           float strip = exp(-rear*9.-abs(p.y-2.25)*1.24)*smoothstep(1.25,2.,p.y);
-          outgoingLight += vec3(1.,.026,.006)*strip*(.18+water)*rain*brakeLight;
+          outgoingLight += vec3(1.,.026,.006)*strip*(.18+water)*rain*brakeLight*contact;
           outgoingLight += .08*length(drops)*rain*water*nearRoad;
         }
         vec2 edge = max(abs(p) - vec2(.68,1.15),0.);
-        outgoingLight *= 1. - .86 * exp(-4. * dot(edge,edge));
+        outgoingLight *= 1. - .86 * contact * exp(-4. * dot(edge,edge));
         #include <opaque_fragment>
       `)
   }
@@ -154,7 +154,7 @@ function foliage(map, uniforms, mode) {
       #include <opaque_fragment>
     `)
     shader.vertexShader = `
-      uniform float seconds;
+      uniform float seconds, contact;
       uniform float capture;
       uniform float rain;
       uniform vec4 car;
@@ -195,9 +195,9 @@ function foliage(map, uniforms, mode) {
       float behind = dot(delta,boom);
       float clear = (1.-smoothstep(.85,2.1,abs(dot(delta,vec2(boom.y,-boom.x)))))
                     *smoothstep(.4,2.,behind)*(1.-smoothstep(8.,10.,behind));
-      shift += tire*sign(local.x)*vec2(car.z,car.w)*.75;
+      shift += contact*tire*sign(local.x)*vec2(car.z,car.w)*.75;
       transformed.xz += t*t*(inverseYaw*shift);
-      transformed.y *= 1.-max(.94*tire,.86*clear)-.014*gust*gust;
+      transformed.y *= 1.-contact*max(.94*tire,.86*clear)-.014*gust*gust;
       #ifdef BLOOM
         if(r>=cutoff) transformed = vec3(0.);
       #elif defined(DISTANT)
@@ -305,7 +305,7 @@ function scenery(x,s,kind,group,material,random) {
 
 export function farm(scene,renderer,weather) {
   const car = new T.Vector4(), boom = new T.Vector2()
-  const uniforms = {seconds:weather.time,car:{value:car},boom:{value:boom},rain:weather.rain,capture:weather.capture}
+  const uniforms = {seconds:weather.time,car:{value:car},boom:{value:boom},rain:weather.rain,capture:weather.capture,contact:weather.contact}
   const road = groundMaterial(car,weather)
   const structures = new T.MeshLambertMaterial({vertexColors:true})
   structures.onBeforeCompile = shader => {
@@ -362,7 +362,7 @@ export function farm(scene,renderer,weather) {
     if(i===0 && j===3) { bx=-12; bs=90; kind=2 }
     if ((i===0 && (j===1 || j===3)) || (random()<.32 && roadDistance(bx,bs)>12)) {
       scenery(bx,bs,kind,group,structures,random)
-      blocks.push({x:bx,s:bs,w:[7.4,5.7,10,8.7][kind],d:[2.3,5.7,6,4][kind]})
+      blocks.push({x:bx,s:bs,w:[7.4,5.7,10,8.7][kind],d:[2.3,5.7,6,4][kind],h:[3,17,9,11][kind]})
     }
     const grove = new T.InstancedMesh(tree,needles,6)
     grove.count=0
@@ -376,7 +376,7 @@ export function farm(scene,renderer,weather) {
       dummy.scale.set(r,h*.1,r)
       dummy.updateMatrix()
       grove.setMatrixAt(grove.count++,dummy.matrix)
-      blocks.push({x,s,w:r*2,d:r*2})
+      blocks.push({x,s,w:r*2,d:r*2,h:h+1})
     }
     group.add(grove)
     // Keep broad meadows between the denser patches of flowers.

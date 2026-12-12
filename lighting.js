@@ -1,5 +1,6 @@
 import * as T from 'three'
 import { FullScreenQuad } from 'three/addons/postprocessing/Pass.js'
+import { height } from './world.js'
 
 const vertexShader = `
   varying vec2 coord;
@@ -82,7 +83,7 @@ export function lighting(renderer,scene,camera,weather,sky,auto,sun) {
   const probe = new T.CubeCamera(.2,500,new T.WebGLCubeRenderTarget(128,{
     ...high,generateMipmaps:true,minFilter:T.LinearMipmapLinearFilter
   }))
-  const reflected = new T.PerspectiveCamera()
+  const reflected = new T.PerspectiveCamera(), ground = new T.Vector3()
   // Layer 1 excludes ground and precipitation. Layer 2 also excludes the car.
   reflected.layers.set(1)
   probe.layers.set(2)
@@ -126,8 +127,11 @@ export function lighting(renderer,scene,camera,weather,sky,auto,sun) {
     }
     if(weather.rain.value>.001) {
       // Reflect the view about the road tangent at the wheels.
-      normal.set(0,1,0).applyQuaternion(auto.group.quaternion)
-      reflected.position.copy(camera.position).sub(origin).reflect(normal).add(origin)
+      ground.copy(origin)
+      ground.y = height(origin.x,-origin.z)
+      normal.set(0,1,0)
+      if (weather.contact.value===1) normal.applyQuaternion(auto.group.quaternion)
+      reflected.position.copy(camera.position).sub(ground).reflect(normal).add(ground)
       reflected.up.set(0,1,0).applyQuaternion(camera.quaternion).reflect(normal)
       camera.getWorldDirection(direction).reflect(normal)
       reflected.lookAt(direction.add(reflected.position))

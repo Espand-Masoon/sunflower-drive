@@ -58,8 +58,51 @@ test('uphill acceleration is slower and steering at rest does not rotate the car
   assert.ok(uphill.speed < downhill.speed)
 })
 
+test('flight banks into a turn and crosses a windmill without slowing', () => {
+  const car = { ...start(), flying:true }
+  drive(car,3,false,false,0)
+  drive(car,2,true,false,0,[{x:0,s:10,w:6,d:6,h:17}])
+  assert.ok(car.s>18 && car.speed>19)
+  drive(car,1,true,false,1)
+  assert.ok(car.angle>.7 && car.x>4 && !car.grass)
+})
+
+test('flight clears obstacles, waits for a safe landing and restores collisions', () => {
+  const car = { ...start(), flying:true }
+  const roof = [{x:0,s:0,w:8,d:8,h:10}]
+  drive(car,3,false,false,0)
+  assert.ok(car.altitude > 16)
+  car.flying = false
+  drive(car,3,false,false,0,roof)
+  assert.ok(car.altitude > 10)
+  drive(car,4,true,false,0,roof)
+  assert.ok(car.s > 10)
+  assert.equal(car.altitude,0)
+  const wall = [{x:car.x,s:car.s+6,w:12,d:.1,h:4}]
+  drive(car,.5,true,false,0,wall)
+  assert.ok(car.s < wall[0].s-1.8)
+})
+
+test('full throttle reaches 90 km/h within three seconds', () => {
+  const car = start()
+  drive(car,3,true,false,0)
+  assert.ok(car.speed*3.6 >= 90)
+})
+
+test('fast turns slide outward, stay controlled and regain grip when released', () => {
+  for (const turn of [-1,1]) {
+    const car = { ...start(), speed: 25 }
+    drive(car,.8,true,false,turn)
+    assert.ok(car.x*turn > 0 && car.side*turn < -4)
+    drive(car,2,true,false,turn)
+    assert.ok(Math.abs(car.side) < car.speed*.5)
+    drive(car,1,true,false,0)
+    assert.ok(Math.abs(car.side) < .1)
+  }
+})
+
 test('thin obstacles stop high-speed travel even at low frame rates and allow reversing away', () => {
-  const car = { ...start(), speed: 23, cruise: true }
+  const car = { ...start(), speed: 42, cruise: true }
   const wall = [{x:0,s:6,w:12,d:.1}]
   for (let i=0;i<15;i++) drive(car,.08,false,false,0,wall)
   assert.ok(car.s > 3 && car.s < 4.2 && !car.cruise)

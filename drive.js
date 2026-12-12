@@ -5,7 +5,7 @@ const limit = (v, max) => Math.max(-max,Math.min(v,max))
 
 export function start() {
   return { x: 0, s: 0, angle: 0, speed: 0, side: 0, yaw: 0, steer: 0, distance: 0,
-    acceleration: 0, grass: 0, cruise: false, braking: false }
+    acceleration: 0, grass: 0, cruise: false, braking: false, flying: false, altitude: 0 }
 }
 
 // Pursue a point ahead on the current lane. Off the lane, cruise holds speed only.
@@ -24,11 +24,20 @@ function cruiseSteer(x,s,sin,cos) {
 
 function step(car,dt,gas,brake,turn,obstacles) {
   const { x, s, speed } = car
-  const grass = car.grass = Math.max(0,Math.min(1,roadDistance(x,s)-2.85))
+  if (car.flying) car.altitude = Math.min(21,car.altitude+10*dt)
+  else if (car.altitude>0) {
+    const next = Math.max(0,car.altitude-8*dt)
+    // Hover until the whole car has cleared the roof or treetop.
+    const blocked = obstacles.some(box => next <= box.h && car.altitude > box.h &&
+      Math.abs(x-box.x)<box.w/2+2.5 && Math.abs(s-box.s)<box.d/2+2.5)
+    if (!blocked) car.altitude = next
+  }
+  const air = car.altitude>0
+  const grass = car.grass = air ? 0 : Math.max(0,Math.min(1,roadDistance(x,s)-2.85))
   const sin = Math.sin(car.angle), cos = Math.cos(car.angle)
-  const grade = (height(x+sin,s+cos)-height(x-sin,s-cos))*.5
+  const grade = air ? 0 : (height(x+sin,s+cos)-height(x-sin,s-cos))*.5
   const grip = 10.4-3.8*grass
-  const drag = .009+grass*.022
+  const drag = .0065+grass*.016
   const stopping = (brake && speed > 0) || (gas && speed < 0)
   car.braking = brake && speed > 0
   if (stopping || (gas && brake)) {
@@ -36,23 +45,27 @@ function step(car,dt,gas,brake,turn,obstacles) {
   } else if (car.cruise) {
     car.speed += limit(12-speed,5*dt)
   } else if (gas || brake) {
-    const power = gas ? 5.9-1.6*grass : -3.8
+    const power = gas ? 11-3*grass : -3.8
     car.speed += (power - 9.81*grade - speed*Math.abs(speed)*(brake ? .11 : drag))*dt
   } else {
     const coast = 1.85+1.6*grass+drag*speed*speed+9.81*grade*Math.sign(speed)
     car.speed -= limit(speed,Math.max(.7,coast)*dt)
   }
 
-  // Bicycle steering with a finite lateral grip budget on each surface.
-  const lock = Math.min(.51,Math.atan(wheelbase*grip/(speed*speed+5)))
-  const target = car.cruise ? limit(cruiseSteer(x,s,sin,cos),lock) : turn*lock
+  // Fast manual turns can outrun tire grip. Build restoring force as the slide grows.
+  const drift = car.cruise || air ? 0 : Math.max(0,Math.min(1,(speed-9)/10))
+  const lateral = grip+5*drift
+  const lock = Math.min(.51,Math.atan(wheelbase*(lateral+12*drift)/(speed*speed+5)))
+  const target = air ? 0 : car.cruise ? limit(cruiseSteer(x,s,sin,cos),lock) : turn*lock
   car.steer += (target-car.steer)*(1-Math.exp(-11*dt))
-  car.yaw += (car.speed*Math.tan(car.steer)/wheelbase-car.yaw)*(1-Math.exp(-14*dt))
+  const yaw = air ? turn*1.05 : car.speed*Math.tan(car.steer)/wheelbase
+  car.yaw += (yaw-car.yaw)*(1-Math.exp(-(air ? 4 : 14)*dt))
   const rotation = car.yaw*dt
   car.angle += rotation
-  car.side -= car.speed*rotation
+  if (!air) car.side -= car.speed*rotation
   const tire = (car.yaw*wheelbase*.5-car.side)*(1-Math.exp(-(21-10*grass)*dt))
-  car.side += limit(tire,grip*dt)
+  if (air) car.side *= Math.exp(-4*dt)
+  else car.side += limit(tire,(lateral+1.6*drift*Math.abs(car.side))*dt)
 
   const fx = Math.sin(car.angle), fs = Math.cos(car.angle)
   let vx = fx*car.speed+fs*car.side, vs = fs*car.speed-fx*car.side
@@ -60,6 +73,7 @@ function step(car,dt,gas,brake,turn,obstacles) {
   car.s += vs*dt
   // Three overlapping discs cover the body. Remove only velocity into the obstacle.
   for (const box of obstacles) {
+    if (car.altitude > box.h) continue
     if (Math.abs(car.x-box.x) > box.w/2+2 || Math.abs(car.s-box.s) > box.d/2+2) continue
     for (let i=-1;i<=1;i++) {
       const dx = car.x+i*fx-box.x, ds = car.s+i*fs-box.s

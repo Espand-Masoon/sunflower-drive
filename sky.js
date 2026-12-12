@@ -1,6 +1,6 @@
 import * as T from 'three'
 
-const width = 4096, height = 348
+const width = 4096, height = 480
 const scale = width / (2 * Math.PI)
 const sunX = Math.atan(0.46) * scale
 const sunY = Math.atan(0.265 / Math.hypot(1, 0.46)) * scale
@@ -17,7 +17,7 @@ function clouds(x, y) {
   const cell = Math.round((x + 176) / 512)
   const dx = x + 176 - 512 * cell
   const dy = y - 141 - 30 * Math.sin(cell * Math.PI / 2)
-  const turn = (cell % 2 ? -7 : 8) * Math.exp(-(dx * dx + dy * dy) / 5500)
+  const turn = (cell % 2 ? -8 : 10) * Math.exp(-(dx * dx + dy * dy) / 7900)
   const u = x + dx * (Math.cos(turn) - 1) - dy * Math.sin(turn)
   const v = y + dy * (Math.cos(turn) - 1) + dx * Math.sin(turn)
   const band = v - 25 * Math.sin(u * 8 / scale) - 9 * Math.sin(u * 22 / scale)
@@ -32,8 +32,8 @@ function paintSky() {
   let seed = 41
   const random = () => (seed = seed * 16807 % 2147483647) / 2147483647
   const colors = Array.from({ length: height }, (_, y) => y < 50
-    ? mix([255, 171, 83], [255, 237, 174], y / 50)
-    : mix([255, 237, 174], [9, 94, 177], clamp((y - 50) / 130) ** 0.6))
+    ? mix([114,159,194], [37,113,168], y / 50)
+    : mix([37,113,168], [11,21,82], clamp((y - 50) / 285) ** 0.7))
   const rows = new Uint32Array(pixels.buffer)
   for (let y = 0; y < height; y++) {
     const [r, g, b] = colors[y]
@@ -69,18 +69,28 @@ function paintSky() {
       const dy = clouds(x, y + 1).band - band
       const r = Math.hypot(x - sunX, y - sunY)
       const line = Math.sin(band * 0.4 + 0.8 * Math.cos(x * 0.045))
-      const brightness = random() * 0.26 + 0.08 * line - 0.08
-      const color = mix(colors[Math.round(y)], [255, 253, 210], clamp(light + brightness))
+      const brightness = random() * .32 + .16 * line - .08
+      const color = mix(colors[Math.round(y)], [150,218,222], clamp(light*.76 + brightness))
       const angle = Math.atan2(-dx, dy) + (random() - 0.5) * 0.18
       stroke(x, y, angle, step * (4 + 4 * random()), step, mix(color, [255, 217, 67], clamp(1 - r / 154)), 0.85)
     }
   }
-  for (let i = 0; i < 1550; i++) {
-    const r = 110 * random(), a = 2 * Math.PI * random()
-    const color = mix([255, 255, 232], [255, 197 + random() * 60, 53], clamp((r - 23) / 8))
-    stroke(sunX + r * Math.cos(a) * 1.03, sunY + r * Math.sin(a), a + Math.PI / 2,
-      4 + random() * 9, 1 + random() * 2, color, clamp((110 - r) / 100) ** 2)
+  // Broken concentric strokes leave flecks of blue between the gold halos.
+  function star(x,y,size) {
+    for (let i=0;i<80*size;i++) {
+      const r = 3.6*size*random(), a = 2*Math.PI*random()
+      const ring = .5+.5*Math.sin(r*.8+Math.sin(a*3))
+      const color = mix([255,255,202],[255,182+60*ring,32],clamp(r/size))
+      stroke(x+r*Math.cos(a),y+r*Math.sin(a),a+Math.PI/2,
+        Math.min(r+2,3+random()*8),1+random()*1.7,color,
+        r<size ? .95 : (.25+.67*ring)*(1-r/(3.6*size)))
+    }
   }
+  for (let i=-16;i<16;i++) {
+    const x = (i+random()*.65)*128, y = 55+random()*265
+    if (Math.hypot(x-sunX,y-sunY)>134) star(x,y,5+random()*10)
+  }
+  star(sunX,sunY,31)
   return pixels
 }
 
@@ -168,7 +178,16 @@ export function createSky(weather) {
       '#include <begin_vertex>', '#include <begin_vertex>\nskyRay = position;')
     shader.fragmentShader = storm + shader.fragmentShader.replace(
       '#include <opaque_fragment>', `
-        if (rain>.001) outgoingLight = mix(outgoingLight,shower(normalize(skyRay)),rain);
+        vec3 ray = normalize(skyRay);
+        if (ray.y<.09) {
+          float a = atan(ray.x,-ray.z);
+          float ridge = .024*sin(9.*a)+.014*sin(21.*a)+.005*sin(66.*a);
+          float v = ray.y-ridge;
+          float stroke = sin(511.*v+sin(93.*a)*2.)*.012;
+          vec3 hills = mix(vec3(.045,.14,.33)+stroke,vec3(.168,.347,.54),smoothstep(.0,.18,-v));
+          outgoingLight = mix(hills,outgoingLight,smoothstep(.021,.027,v));
+        }
+        if (rain>.001) outgoingLight = mix(outgoingLight,shower(ray),rain*.78);
         #include <opaque_fragment>
       `)
   }

@@ -40,7 +40,8 @@ export function createRain(scene, weather) {
           float cycle = fract(seed + seconds*(.62 + .22*rand));
           float fall = .88-cycle;
           if(fall > 0.) {
-            vec3 path = vec3(-2.2-.55*sin(seconds*1.7),13.,-.57);
+            float lift = max(0.,cameraPosition.y-p.y-6.);
+            vec3 path = vec3(-2.2-.55*sin(seconds*1.7),13.+lift*1.2,-.57);
             p += path*fall;
             streak = path*min(fall,.009+.019*other);
             width = .002+.003*rand;
@@ -114,6 +115,6 @@ export function createRain(scene, weather) {
     const rear = car.speed<0 ? -1.21 : 1.21
     axle.set(car.x-forward.x*rear,0,-car.s-forward.y*rear)
     axle.y = height(axle.x,-axle.z)
-    material.uniforms.speed.value = car.speed
+    material.uniforms.speed.value = car.altitude ? 0 : car.speed
   }
 }
