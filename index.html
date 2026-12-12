@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Sunflower Drive</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="/style.css">
+</head>
+<body>
+  <canvas aria-label="Drive through the sunflower fields with WASD or the arrow keys"></canvas>
+  <header>
+    <h1>Sunflower Drive</h1>
+    <button id="rain" aria-label="Rain" title="Rain (R)" aria-pressed="true">
+      <svg viewBox="0 0 24 24"><path d="M5 15a4 4 0 0 1 1-8 6 6 0 0 1 11.6 1A3.6 3.6 0 0 1 19 15H5Z"/><path class="on" d="m8 18-1 2m6-2-1 3m6-3-1 2"/></svg>
+    </button>
+    <button id="sound" aria-label="Sound" title="Sound (M)" aria-pressed="false">
+      <svg viewBox="0 0 24 24"><path d="M3 9h4l5-4v14l-5-4H3z"/><path class="off" d="m16 10 5 5m0-5-5 5"/><path class="on" d="M16 9q3 3 0 6m3-9q6 6 0 12"/></svg>
+    </button>
+    <button id="pause" aria-label="Pause" title="Pause (Esc)">
+      <svg viewBox="0 0 24 24" fill="currentColor" stroke="none"><rect x="6" y="5" width="4" height="14" rx="1"/><rect x="14" y="5" width="4" height="14" rx="1"/></svg>
+    </button>
+  </header>
+  <footer>
+    <div id="dash"><b id="speed">0</b> km/h <span id="distance">0.00 km</span></div>
+    <div id="keys"><kbd>W</kbd> Drive <kbd>S</kbd> Brake <kbd>A</kbd><kbd>D</kbd> Steer</div>
+    <button id="cruise" aria-pressed="false" title="Cruise control (C)">
+      <svg viewBox="0 0 24 24"><path d="M4 19a10 10 0 1 1 16 0M12 14l5-6M5 13h1m1-5 1 1m4-4v1m6 7h1"/><circle cx="12" cy="14" r="1.5"/></svg>
+      Cruise
+    </button>
+  </footer>
+  <div id="touch">
+    <button data-key="KeyA" aria-label="Steer left">←</button>
+    <button data-key="KeyD" aria-label="Steer right">→</button>
+    <button data-key="KeyS" aria-label="Brake or reverse">↓</button>
+    <button data-key="KeyW" aria-label="Drive">↑</button>
+  </div>
+  <dialog>
+    <h2>Drive paused</h2>
+    <p>WASD or arrows to drive<br>Hold brake to reverse<br>C for cruise · M for sound<br>R to toggle rain</p>
+    <button id="resume">Resume</button>
+    <button id="restart">Start over</button>
+  </dialog>
+  <script type="module" src="/main.js"></script>
+</body>
+</html>
